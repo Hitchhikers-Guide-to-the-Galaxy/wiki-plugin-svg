@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseText, triptychUrl, paragraphs, panelCss } from '../src/client/svg.js'
+import { parseText, triptychUrl, paragraphs, panelCss, setDetail } from '../src/client/svg.js'
 
 test('raw source is inline', () => {
   assert.equal(parseText('<svg viewBox="0 0 1 1"></svg>').mode, 'inline')
@@ -63,4 +63,19 @@ test('the panel sits beside the map on a screen and under it in a column', () =>
   assert.match(panelCss(1200), /min\(38%,420px\)/)
   assert.match(panelCss(420), /bottom:0/)
   assert.doesNotMatch(panelCss(420), /min\(38%,420px\)/)
+})
+
+test('the small cover drops its page labels and the large one keeps them', () => {
+  const mk = () => {
+    const g = { style: {} }
+    return { querySelector: (sel) => sel === '.gmap-page-labels' ? g : null, _g: g }
+  }
+  const small = mk(); setDetail(small, 420)
+  assert.equal(small._g.style.display, 'none')
+  const large = mk(); setDetail(large, 1200)
+  assert.equal(large._g.style.display, '')
+})
+test('a drawing with no page labels is left alone', () => {
+  assert.equal(setDetail({ querySelector: () => null }, 420), false)
+  assert.equal(setDetail(null, 420), false)
 })

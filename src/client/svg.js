@@ -179,9 +179,11 @@ export const emit = (div, item) => {
   // reads while the map is loading and survives a fetch that fails. It goes
   // through the wiki's own resolver, so [[internal]] and [url label] links work
   // here exactly as they do in a markdown item.
+  let caption = null
   if (spec.caption.length) {
     const text = spec.caption.join(' ')
     const cap = document.createElement('p')
+    caption = cap
     cap.className = 'svg-caption'
     cap.style.cssText = 'font-style:italic;color:#666;margin:6px 0 0;'
     cap.innerHTML = window.wiki && window.wiki.resolveLinks ? window.wiki.resolveLinks(text) : esc(text)
@@ -197,7 +199,22 @@ export const emit = (div, item) => {
     .then(text => {
       if (!place(capsule, text)) throw new Error('the file did not parse as SVG')
     })
-    .catch(err => note(capsule, `could not load ${spec.src} — ${err.message}`, '#c00'))
+    .catch(err => {
+      // A front cover is furniture on a Welcome Visitors page. A wiki that has
+      // no map yet should read as its words, not as a red error in a
+      // stranger's face — so the cover takes itself down and says so only in
+      // the console, where its author is.
+      if (spec.cover) {
+        // the caption goes too: "click any page to float it over the map" is
+        // nonsense with no map above it, and a dangling line is its own kind
+        // of error message
+        capsule.remove()
+        if (caption) caption.remove()
+        console.warn(`svg cover: no map at ${spec.src} — ${err.message}`)
+        return
+      }
+      note(capsule, `could not load ${spec.src} — ${err.message}`, '#c00')
+    })
 }
 
 // ------------------------------------------------------------------- cover
@@ -254,24 +271,34 @@ const closeOverlay = (host) => {
   if (old) old.remove()
 }
 
-// The panel hangs off the fullscreen element when there is one, so the cover
-// behaves the same small on a page and filling the screen.
+// The item is the panel's host when the cover is embedded; the fullscreen
+// cover passes its own overlay instead. Nothing here knows which it is.
 const overlayHost = (div) => {
-  const fs = document.fullscreenElement
-  if (fs && fs.contains(div[0])) return fs
-  if (fs) return fs
   const el = div[0]
   if (getComputedStyle(el).position === 'static') el.style.position = 'relative'
   return el
 }
 
-const openOverlay = (div, data) => {
-  const host = overlayHost(div)
+// Level of detail, and the only one a flat map needs: at a wiki column's width
+// a page label is a smudge, so the small cover keeps the region names and
+// drops the page names. It is the same asset either way — nothing is redrawn,
+// only a threshold changes, which is what [[Level of Detail]] argues for.
+export const detailWidth = 560
+
+export const setDetail = (root, width) => {
+  const g = root && root.querySelector('.gmap-page-labels')
+  if (!g) return false
+  g.style.display = width < detailWidth ? 'none' : ''
+  return true
+}
+
+const openOverlay = (host, data, lookupRoot) => {
   closeOverlay(host)
   const site = data.fedwikiSite || window.location.host
   const slug = data.fedwikiSlug || ''
   const title = data.fedwikiPage || slug
   const trip = triptychUrl(data, window.location.host)
+  const root = lookupRoot || host
 
   const panel = document.createElement('div')
   panel.className = 'svg-cover-overlay'
@@ -332,12 +359,76 @@ const openOverlay = (div, data) => {
     e.stopImmediatePropagation()
     const name = a.dataset.pageName || a.getAttribute('href') || ''
     const want = name.replace(/^\//, '').replace(/\.html$/, '')
-    const node = div[0].querySelector(`[data-fedwiki-slug="${CSS.escape(want)}"]`)
+    const node = root.querySelector(`[data-fedwiki-slug="${CSS.escape(want)}"]`)
     const url = node ? triptychUrl(node.dataset, window.location.host)
                      : `//${site}/view/${want}`
     window.open(url, '_blank', 'noopener')
   })
   return panel
+}
+
+// The shared capsule fullscreen clones the SVG into an overlay of its own, so
+// the clone carries none of the cover's handlers and the panel would open
+// behind it. A cover that fills the screen has to be a cover, not a picture of
+// one, so it gets its own — and the wiki stays visible through the scrim and
+// one Escape away, which is the whole of "reachable behind it at all times".
+const openCover = (svgEl, div) => {
+  const overlay = document.createElement('div')
+  overlay.className = 'svg-cover-full'
+  overlay.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;z-index:10000;' +
+    'background:rgba(238,243,247,0.94);cursor:zoom-out;overflow:hidden;'
+
+  const clone = svgEl.cloneNode(true)
+  clone.style.display = 'block'
+  clone.style.width = '100%'
+  clone.style.height = '100%'
+  clone.style.cursor = 'default'
+  clone.setAttribute('preserveAspectRatio', 'xMidYMid meet')
+  overlay.appendChild(clone)
+
+  const hint = document.createElement('div')
+  hint.style.cssText = 'position:absolute;top:10px;right:14px;font:12px/1.4 -apple-system,' +
+    'Helvetica,Arial,sans-serif;color:#7b8ea0;cursor:pointer;z-index:2;'
+  hint.textContent = 'esc — back to the wiki'
+  overlay.appendChild(hint)
+
+  document.body.appendChild(overlay)
+  // Full screen IS the large treatment — no need to measure a viewport to
+  // learn that, and measuring it is how the labels vanished when innerWidth
+  // came back 0 in a browser that was not compositing.
+  setDetail(clone, Infinity)
+
+  const close = () => {
+    overlay.remove()
+    document.removeEventListener('keydown', onKey)
+  }
+  const onKey = (e) => {
+    if (e.key !== 'Escape') return
+    // Escape closes the panel first and the cover second: the map is the
+    // place, and one keystroke should not throw away both.
+    if (overlay.querySelector('.svg-cover-overlay')) closeOverlay(overlay)
+    else close()
+  }
+  document.addEventListener('keydown', onKey)
+  hint.addEventListener('click', close)
+
+  overlay.addEventListener('click', (e) => {
+    if (e.target.closest('.svg-cover-overlay')) return
+    const actionEl = e.target.closest('[data-fedwiki-action]')
+    if (actionEl) {
+      e.stopPropagation()
+      if (e.shiftKey) {
+        const url = triptychUrl(actionEl.dataset, window.location.host)
+        if (url) window.open(url, '_blank', 'noopener')
+      } else {
+        openOverlay(overlay, actionEl.dataset, clone)
+      }
+      return
+    }
+    if (overlay.querySelector('.svg-cover-overlay')) closeOverlay(overlay)
+    else close()
+  })
+  return overlay
 }
 
 export const bind = (div, item) => {
@@ -357,8 +448,16 @@ export const bind = (div, item) => {
   if (cover) {
     div[0].dataset.svgCover = '1'
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeOverlay(overlayHost(div))
+      if (e.key === 'Escape' && !document.querySelector('.svg-cover-full')) {
+        closeOverlay(overlayHost(div))
+      }
     })
+    // the embedded cover is small, so it sheds its page labels; a resize or a
+    // wider column brings them back without redrawing anything
+    const detail = () => setDetail(capsule, capsule.getBoundingClientRect().width || 0)
+    detail()
+    new MutationObserver(detail).observe(capsule, { childList: true })
+    window.addEventListener('resize', detail)
   }
 
   // Single click = navigate (data-fedwiki-action) or fullscreen; double click = edit.
@@ -372,7 +471,7 @@ export const bind = (div, item) => {
         const url = triptychUrl(actionEl.dataset, window.location.host)
         if (url) window.open(url, '_blank', 'noopener')
       } else {
-        openOverlay(div, actionEl.dataset)
+        openOverlay(overlayHost(div), actionEl.dataset, div[0])
       }
       return
     }
@@ -381,7 +480,7 @@ export const bind = (div, item) => {
     clickTimer = setTimeout(() => {
       clickTimer = null
       const svgEl = capsule.querySelector('svg')
-      if (svgEl) openFullscreen(svgEl)
+      if (svgEl) cover ? openCover(svgEl, div) : openFullscreen(svgEl)
     }, 250)
   })
 }

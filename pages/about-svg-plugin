@@ -105,6 +105,31 @@
     },
     {
       "type": "markdown",
+      "id": "d11a0b8de783b31b",
+      "text": "### The small cover and the large one"
+    },
+    {
+      "type": "markdown",
+      "id": "14e1d2c1698f9886",
+      "text": "It is one asset at both sizes. Below 560px the cover hides the group the map draws its page labels in, `.gmap-page-labels`, and keeps the region names: at a wiki column's width a page label is a smudge, and the region names are what a glance is for. Nothing is redrawn \u2014 only a threshold changes."
+    },
+    {
+      "type": "markdown",
+      "id": "f4db0fefd9805ba8",
+      "text": "Clicking the sea opens the cover full screen, which is the large treatment by definition, so the page labels come back. The full-screen cover is the plugin's own, not the shared capsule fullscreen: that one clones the SVG into an overlay carrying none of the cover's handlers, so the clone would be a picture and the panel would open behind it. Here the clone is live \u2014 pages float, triptychs open \u2014 and the wiki shows through a 94% scrim. Escape closes the panel first and the cover second, because the map is a place and one keystroke should not throw away both."
+    },
+    {
+      "type": "markdown",
+      "id": "abbd678d00c0a5da",
+      "text": "### When there is no map"
+    },
+    {
+      "type": "markdown",
+      "id": "b7eccacc01747a9c",
+      "text": "A cover whose `SRC` does not resolve removes itself \u2014 the drawing and its caption both \u2014 and says so in the console, where its author is. A front cover is furniture on a page a stranger arrives at, and a wiki that has no map yet should read as its words rather than as a red error. A caption left behind on its own is the same error by other means."
+    },
+    {
+      "type": "markdown",
       "id": "5b86fd19886f6bb4",
       "text": "## Scaling and Fullscreen"
     },
@@ -273,6 +298,66 @@
       "after": "12196a9105d5642c",
       "date": 1788933113661,
       "provenance": "cover mode: the two behaviours of a front cover (dialogue David Bovill / Claude Code)"
+    },
+    {
+      "type": "add",
+      "id": "d11a0b8de783b31b",
+      "item": {
+        "type": "markdown",
+        "id": "d11a0b8de783b31b",
+        "text": "### The small cover and the large one"
+      },
+      "after": "750c3087c3afd07a",
+      "date": 1788936573740,
+      "provenance": "cover mode: full screen, level of detail, and degrading to words (dialogue David Bovill / Claude Code)"
+    },
+    {
+      "type": "add",
+      "id": "14e1d2c1698f9886",
+      "item": {
+        "type": "markdown",
+        "id": "14e1d2c1698f9886",
+        "text": "It is one asset at both sizes. Below 560px the cover hides the group the map draws its page labels in, `.gmap-page-labels`, and keeps the region names: at a wiki column's width a page label is a smudge, and the region names are what a glance is for. Nothing is redrawn \u2014 only a threshold changes."
+      },
+      "after": "d11a0b8de783b31b",
+      "date": 1788936573740,
+      "provenance": "cover mode: full screen, level of detail, and degrading to words (dialogue David Bovill / Claude Code)"
+    },
+    {
+      "type": "add",
+      "id": "f4db0fefd9805ba8",
+      "item": {
+        "type": "markdown",
+        "id": "f4db0fefd9805ba8",
+        "text": "Clicking the sea opens the cover full screen, which is the large treatment by definition, so the page labels come back. The full-screen cover is the plugin's own, not the shared capsule fullscreen: that one clones the SVG into an overlay carrying none of the cover's handlers, so the clone would be a picture and the panel would open behind it. Here the clone is live \u2014 pages float, triptychs open \u2014 and the wiki shows through a 94% scrim. Escape closes the panel first and the cover second, because the map is a place and one keystroke should not throw away both."
+      },
+      "after": "14e1d2c1698f9886",
+      "date": 1788936573740,
+      "provenance": "cover mode: full screen, level of detail, and degrading to words (dialogue David Bovill / Claude Code)"
+    },
+    {
+      "type": "add",
+      "id": "abbd678d00c0a5da",
+      "item": {
+        "type": "markdown",
+        "id": "abbd678d00c0a5da",
+        "text": "### When there is no map"
+      },
+      "after": "f4db0fefd9805ba8",
+      "date": 1788936573740,
+      "provenance": "cover mode: full screen, level of detail, and degrading to words (dialogue David Bovill / Claude Code)"
+    },
+    {
+      "type": "add",
+      "id": "b7eccacc01747a9c",
+      "item": {
+        "type": "markdown",
+        "id": "b7eccacc01747a9c",
+        "text": "A cover whose `SRC` does not resolve removes itself \u2014 the drawing and its caption both \u2014 and says so in the console, where its author is. A front cover is furniture on a page a stranger arrives at, and a wiki that has no map yet should read as its words rather than as a red error. A caption left behind on its own is the same error by other means."
+      },
+      "after": "abbd678d00c0a5da",
+      "date": 1788936573740,
+      "provenance": "cover mode: full screen, level of detail, and degrading to words (dialogue David Bovill / Claude Code)"
     }
   ]
 }
