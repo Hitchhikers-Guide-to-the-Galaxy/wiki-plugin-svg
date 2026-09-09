@@ -111,6 +111,7 @@ export const parseText = (text) => {
     if (!line) continue
     const m = line.match(/^([A-Z]+):?\s+(.*)$/)
     if (m && m[1] === 'SRC') spec.src = m[2].trim()
+    else if (m && m[1] === 'MODE') spec.cover = m[2].trim().toLowerCase() === 'cover'
     else spec.caption.push(line)
   }
   return spec.src ? spec : { mode: 'unknown' }
@@ -199,6 +200,146 @@ export const emit = (div, item) => {
     .catch(err => note(capsule, `could not load ${spec.src} — ${err.message}`, '#c00'))
 }
 
+// ------------------------------------------------------------------- cover
+// A front cover obeys one rule and no other: a click floats the page over the
+// map, or it opens a triptych. Nothing navigates away by accident. Everything
+// below is inert unless the item says MODE cover, so every svg item already
+// on the farm behaves exactly as it did.
+
+const pageUrl = (site, slug, ext) => {
+  const here = typeof window !== 'undefined' ? window.location.host : ''
+  return (!site || site === here) ? `/${slug}.${ext}` : `//${site}/${slug}.${ext}`
+}
+
+// The lineup URL for three pages, read off the node the map drew: the page
+// itself and the two companions wiki-gmap-pages chose for it.
+export const triptychUrl = (data, host) => {
+  const site = data.fedwikiSite || host
+  const parts = [data.fedwikiSlug, data.fedwikiTrioB, data.fedwikiTrioC].filter(Boolean)
+  if (!parts.length) return null
+  return `//${site}/` + parts.map(s => `view/${s}`).join('/')
+}
+
+// The first paragraph is what a glance costs. The whole page is a second
+// decision, which is why it is a button and not the default.
+export const paragraphs = (page) => {
+  const out = []
+  for (const it of (page && page.story) || []) {
+    if (!it || (it.type && it.type !== 'markdown' && it.type !== 'paragraph')) continue
+    const t = typeof it.text === 'string' ? it.text.trim() : ''
+    if (t) out.push(t)
+  }
+  return out
+}
+
+const linkify = (text) => (window.wiki && window.wiki.resolveLinks)
+  ? window.wiki.resolveLinks(text) : esc(text)
+
+const PANEL_BASE = 'position:absolute;overflow:auto;background:rgba(255,255,255,0.96);' +
+  'backdrop-filter:blur(2px);padding:14px 16px 16px;font-size:13px;line-height:1.45;' +
+  'color:#2f4356;z-index:5;'
+
+// A panel to one side is right on a screen and wrong in a wiki column: at 420px
+// a third of the width is not a panel, it is a wall in front of the map. Below
+// that the page docks to the bottom instead, so the map stays the thing you
+// are looking at either way.
+export const panelCss = (width) => PANEL_BASE + (width >= 560
+  ? 'top:0;right:0;width:min(38%,420px);max-height:100%;border-left:1px solid #c6d3dc;' +
+    'box-shadow:-6px 0 24px rgba(60,86,105,0.18);'
+  : 'left:0;right:0;bottom:0;max-height:58%;border-top:1px solid #c6d3dc;' +
+    'box-shadow:0 -6px 24px rgba(60,86,105,0.18);')
+
+const closeOverlay = (host) => {
+  const old = host.querySelector('.svg-cover-overlay')
+  if (old) old.remove()
+}
+
+// The panel hangs off the fullscreen element when there is one, so the cover
+// behaves the same small on a page and filling the screen.
+const overlayHost = (div) => {
+  const fs = document.fullscreenElement
+  if (fs && fs.contains(div[0])) return fs
+  if (fs) return fs
+  const el = div[0]
+  if (getComputedStyle(el).position === 'static') el.style.position = 'relative'
+  return el
+}
+
+const openOverlay = (div, data) => {
+  const host = overlayHost(div)
+  closeOverlay(host)
+  const site = data.fedwikiSite || window.location.host
+  const slug = data.fedwikiSlug || ''
+  const title = data.fedwikiPage || slug
+  const trip = triptychUrl(data, window.location.host)
+
+  const panel = document.createElement('div')
+  panel.className = 'svg-cover-overlay'
+  panel.style.cssText = panelCss(host.getBoundingClientRect().width || 0)
+  panel.innerHTML = `
+    <div style="display:flex;align-items:baseline;gap:8px;margin-bottom:2px;">
+      <b style="font-size:15px;flex:1;">${esc(title)}</b>
+      <button class="svg-cover-close" title="back to the map"
+        style="border:0;background:none;font-size:18px;line-height:1;cursor:pointer;color:#7b8ea0;">×</button>
+    </div>
+    <div style="color:#8296a6;font-size:11px;margin-bottom:8px;">${esc(site)}</div>
+    <div class="svg-cover-body" style="color:#7b8ea0;font-style:italic;">reading…</div>
+    <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;">
+      <button class="svg-cover-more" style="border:1px solid #c6d3dc;background:#f7f9fb;border-radius:3px;
+        padding:3px 9px;font-size:12px;cursor:pointer;color:#41586a;">read the page</button>
+      ${trip ? `<a class="svg-cover-trip" href="${esc(trip)}" target="_blank" rel="noopener"
+        style="border:1px solid #d8c0a8;background:#fdf6ef;border-radius:3px;padding:3px 9px;
+        font-size:12px;color:#7a4a2a;text-decoration:none;">triptych ↗</a>` : ''}
+    </div>`
+  host.appendChild(panel)
+
+  const body = panel.querySelector('.svg-cover-body')
+  const more = panel.querySelector('.svg-cover-more')
+  panel.querySelector('.svg-cover-close').addEventListener('click', () => closeOverlay(host))
+
+  let all = null
+  fetch(pageUrl(site, slug, 'json'), { mode: 'cors' })
+    .then(r => { if (!r.ok) throw new Error(`${r.status}`); return r.json() })
+    .then(page => {
+      all = paragraphs(page)
+      if (!all.length) throw new Error('no text')
+      body.style.cssText = ''
+      body.innerHTML = linkify(all[0])
+      if (all.length < 2) more.remove()
+    })
+    .catch(() => {
+      body.innerHTML = `<a href="${esc(pageUrl(site, slug, 'html'))}" target="_blank" rel="noopener">open ${esc(title)}</a>`
+      body.style.cssText = ''
+      more.remove()
+    })
+
+  if (more) more.addEventListener('click', () => {
+    if (!all) return
+    body.innerHTML = all.map(t => `<div style="margin-bottom:8px;">${linkify(t)}</div>`).join('')
+    more.remove()
+  })
+
+  // D2's second branch: a link inside the panel opens a triptych, never a
+  // quiet navigation that loses the map.
+  panel.addEventListener('click', (e) => {
+    const a = e.target.closest('a.internal, a[data-page-name]')
+    if (!a) return
+    // preventDefault alone is not enough: the wiki's own delegated handler is
+    // listening further up and will open the page in the lineup as well, which
+    // is exactly the quiet navigation the cover exists to prevent.
+    e.preventDefault()
+    e.stopPropagation()
+    e.stopImmediatePropagation()
+    const name = a.dataset.pageName || a.getAttribute('href') || ''
+    const want = name.replace(/^\//, '').replace(/\.html$/, '')
+    const node = div[0].querySelector(`[data-fedwiki-slug="${CSS.escape(want)}"]`)
+    const url = node ? triptychUrl(node.dataset, window.location.host)
+                     : `//${site}/view/${want}`
+    window.open(url, '_blank', 'noopener')
+  })
+  return panel
+}
+
 export const bind = (div, item) => {
   // The editor is wired first and unconditionally. When emit rendered an error
   // there is no capsule, and returning early here used to leave the item with
@@ -212,11 +353,29 @@ export const bind = (div, item) => {
 
   const capsule = div.find('.svg-capsule')[0]
   if (!capsule) return
+  const cover = !!parseText(item.text).cover
+  if (cover) {
+    div[0].dataset.svgCover = '1'
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeOverlay(overlayHost(div))
+    })
+  }
 
   // Single click = navigate (data-fedwiki-action) or fullscreen; double click = edit.
   // Delay fullscreen briefly so a double-click can cancel it and open the editor.
   capsule.addEventListener('click', (e) => {
     const actionEl = e.target.closest('[data-fedwiki-action]')
+    if (actionEl && cover) {
+      // the cover's whole rule: float the page, or open the triptych
+      e.stopPropagation()
+      if (e.shiftKey) {
+        const url = triptychUrl(actionEl.dataset, window.location.host)
+        if (url) window.open(url, '_blank', 'noopener')
+      } else {
+        openOverlay(div, actionEl.dataset)
+      }
+      return
+    }
     if (actionEl && dispatchAction(actionEl, e, div.closest('.page'))) return
     if (clickTimer) clearTimeout(clickTimer)
     clickTimer = setTimeout(() => {
