@@ -121,13 +121,17 @@ export const parseText = (text) => {
 const place = (capsule, source) => {
   const svg = parseSVG(source)
   if (!svg) return false
-  svg.setAttribute('width', '100%')
+  // Read the drawn size before overwriting width, so a missing viewBox is built from it.
   if (!svg.hasAttribute('viewBox') && svg.hasAttribute('height')) {
     const w = parseFloat(svg.getAttribute('width')) || 400
     const h = parseFloat(svg.getAttribute('height')) || 300
     svg.setAttribute('viewBox', `0 0 ${w} ${h}`)
-    svg.setAttribute('width', '100%')
   }
+  svg.setAttribute('width', '100%')
+  // A fixed height would keep the box tall while the drawing shrinks to the column
+  // width, leaving white bands above and below. Let the viewBox set the height.
+  if (svg.hasAttribute('viewBox')) svg.removeAttribute('height')
+  svg.style.height = 'auto'
   svg.style.display = 'block'
   capsule.textContent = ''
   capsule.appendChild(svg)
