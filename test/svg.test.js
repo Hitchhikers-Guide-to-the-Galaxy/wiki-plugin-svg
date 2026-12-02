@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { isDangerousAttr, isRemoteHref } from '../src/client/svg.js'
+import { isDangerousAttr, isRemoteHref, setContext } from '../src/client/svg.js'
 
 describe('isDangerousAttr', () => {
   it('flags onclick', () => assert.equal(isDangerousAttr('onclick', ''), true))
@@ -20,4 +20,23 @@ describe('isRemoteHref', () => {
   it('allows local href on <use>', () => assert.equal(isRemoteHref('use', 'href', '#icon'), false))
   it('allows href on non-use elements', () => assert.equal(isRemoteHref('a', 'href', 'https://example.com'), false))
   it('ignores non-href attrs', () => assert.equal(isRemoteHref('use', 'class', 'https://example.com'), false))
+})
+
+describe('setContext', () => {
+  const page = (key, links = []) => ({ dataset: { key }, querySelector: () => links[0] || null })
+  it('uses the lineup page context', () => {
+    const wiki = { pageHandler: { context: ['view'] }, lineup: { atKey: () => ({ getContext: () => ['view', 'slice.fish.fund'] }) } }
+    setContext(wiki, page('k1'))
+    assert.deepEqual(wiki.pageHandler.context, ['view', 'slice.fish.fund'])
+  })
+  it('falls back to an internal link title', () => {
+    const wiki = { pageHandler: { context: ['view'] }, lineup: { atKey: () => null } }
+    setContext(wiki, page('k1', [{ getAttribute: () => 'view => ship.fish.fund' }]))
+    assert.deepEqual(wiki.pageHandler.context, ['view', 'ship.fish.fund'])
+  })
+  it('leaves the context alone with nothing to go on', () => {
+    const wiki = { pageHandler: { context: ['view', 'x'] }, lineup: { atKey: () => null } }
+    setContext(wiki, page('k1'))
+    assert.deepEqual(wiki.pageHandler.context, ['view', 'x'])
+  })
 })

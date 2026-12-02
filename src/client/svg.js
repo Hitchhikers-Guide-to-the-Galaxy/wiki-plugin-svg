@@ -78,6 +78,26 @@ const parseSVG = (text) => {
 // and was fixed in one. A capsule carries its own background, so the default
 // PAPER card reads as a mount around it.
 
+// The resolution context of the page holding the SVG: the lineup page's own
+// getContext() (view + the sites in its journal), else the title of a core
+// internal link on the same page. Leaves the context alone if neither exists.
+export const setContext = (wiki, $page) => {
+  if (!wiki || !wiki.pageHandler || !$page) return
+  const el = $page.jquery ? $page[0] : $page
+  if (!el) return
+  let ctx = null
+  try {
+    const key = el.dataset && el.dataset.key
+    const pageObject = key && wiki.lineup && wiki.lineup.atKey && wiki.lineup.atKey(key)
+    if (pageObject && pageObject.getContext) ctx = pageObject.getContext()
+  } catch (err) { ctx = null }
+  if (!ctx) {
+    const link = el.querySelector && el.querySelector('a.internal[title]')
+    if (link) ctx = link.getAttribute('title').split(' => ')
+  }
+  if (Array.isArray(ctx) && ctx.length) wiki.pageHandler.context = ctx
+}
+
 // Dispatch a data-fedwiki-action from a clicked element.
 const dispatchAction = (actionEl, e, $page) => {
   const action = actionEl.dataset.fedwikiAction
@@ -86,6 +106,10 @@ const dispatchAction = (actionEl, e, $page) => {
   if (action !== 'open-page' || !page) return false
   e.stopPropagation()
   if (window.wiki && window.wiki.doInternalLink) {
+    // A core [[link]] click sets pageHandler.context from the link's title
+    // ("view => site => site", the page's fork sites) before navigating. Do the
+    // same, or a page that lives only on a neighbour site opens as a ghost.
+    setContext(window.wiki, $page)
     // doInternalLink(title, $page, site): open relative to this page
     // (shift-click → new column), resolving the slug locally instead of ghosting.
     window.wiki.doInternalLink(page, e.shiftKey ? null : $page, site || null)
